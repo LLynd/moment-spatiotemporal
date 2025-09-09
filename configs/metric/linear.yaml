@@ -1,2 +1,2 @@
 defaults:
-- log_reconstruction: linear/default
+- log_reconstructions: linear/default

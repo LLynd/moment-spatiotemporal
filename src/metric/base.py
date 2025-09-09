@@ -18,7 +18,7 @@ class BaseMetric(abc.ABC, torch.nn.Module):
         self.batch_misc: dict = dict()
 
     @abc.abstractmethod
-    def compute_and_log(self, fabric, log_prefix=""):
+    def compute_and_log(self, fabric, misc, log_prefix=""):
         """Compute metric from intermediate states and log results."""
         pass
 
@@ -75,7 +75,7 @@ class MetricsList(BaseMetric):
         super(MetricsList, self).__init__()
         self.metrics = metrics
 
-    def compute_and_log(self, fabric, log_prefix=""):
+    def compute_and_log(self, fabric, misc, log_prefix=""):
         for metric in self.metrics:
             metric.compute_and_log(fabric, log_prefix=log_prefix)
 
@@ -90,7 +90,7 @@ class MetricsList(BaseMetric):
         batch_misc: dict = None,
     ):
         for metric in self.metrics:
-            metric.step(batch_input, batch_output, batch_misc)
+            metric.step(batch_input, batch_output)
 
     def register_batch_input(self, batch_input: torch.Tensor):
         for metric in self.metrics:
@@ -112,4 +112,4 @@ class MetricsList(BaseMetric):
     ):
         for metric in self.metrics:
             log.info(f"Accumulating {type(metric).__name__}")
-            metric.forward(batch_input, batch_output, batch_misc)
+            metric.forward(batch_input, batch_output)

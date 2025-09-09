@@ -50,9 +50,9 @@ class LinearSystemDataset(Dataset):
         
         # Set default synthetic parameters
         default_synthetic_params = {
-            "num_trajectories": 10000,
+            "num_trajectories": 6000,
             "system_type": "stable_spiral",
-            "num_timepoints": 100,
+            "num_timepoints": 96,
             "t_span": (0, 10),
             "x0_range": (-2, 2),
             "seed": seed  # Pass seed to generation function
@@ -129,7 +129,7 @@ class LinearSystemDataset(Dataset):
     def _generate_trajectory_dataset(
         num_trajectories: int = 10000,
         system_type: str = "stable_spiral",
-        num_timepoints: int = 100,
+        num_timepoints: int = 96,
         t_span: Tuple[float, float] = (0, 10),
         x0_range: Tuple[float, float] = (-2, 2),
         seed: Optional[int] = None

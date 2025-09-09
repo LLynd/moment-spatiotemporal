@@ -1,0 +1,5 @@
+_target_: models.moment_wrapper.MOMENTWrapper
+pretrained_model: "AutonLab/MOMENT-1-small"
+patch_len: 8
+freeze_encoder: true
+mask_ratio: 0.3

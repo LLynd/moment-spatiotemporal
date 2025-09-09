@@ -1,0 +1,6 @@
+_target_: models.moment_reconstructor.MOMENTReconstructor
+pretrained_model: "AutonLab/MOMENT-1-large"
+patch_len: 8
+emb_dim: 1024
+freeze_moment: true
+mode: "reconstruction"

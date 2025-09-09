@@ -14,7 +14,7 @@ class TimeSeriesMSELoss(BaseLoss):
             reduce_time: Whether to average over the time dimension
             reduce_features: Whether to average over feature dimensions
         """
-        super(TimeSeriesMSELoss).__init__()
+        super().__init__()
         self.reduce_time = reduce_time
         self.reduce_features = reduce_features
         
@@ -30,16 +30,23 @@ class TimeSeriesMSELoss(BaseLoss):
             target_series: (batch_size, seq_len, features)
             
         Returns:
-            loss: Unreduced loss tensor with same dimensions as input
+            loss: Scalar tensor representing the mean squared error
         """
         # Compute element-wise squared error
         sq_err = (pred_series - target_series) ** 2
         
-        # Apply reduction while keeping dimensions
+        # Apply reduction to get a scalar value
         if self.reduce_time:
-            sq_err = sq_err.mean(dim=1, keepdim=True)
-        if self.reduce_features:
-            sq_err = sq_err.mean(dim=2, keepdim=True)
+            sq_err = sq_err.mean(dim=1)  # Reduce time dimension
             
-        # Broadcast back to original shape
-        return sq_err.expand_as(pred_series)
+        if self.reduce_features:
+            # Check if we've already reduced the time dimension
+            if self.reduce_time:
+                # After time reduction, features are now at dim 1
+                sq_err = sq_err.mean(dim=1)
+            else:
+                # Features are at dim 2
+                sq_err = sq_err.mean(dim=2)
+                
+        # Return the mean over the batch dimension
+        return sq_err.mean()

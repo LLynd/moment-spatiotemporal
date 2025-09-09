@@ -4,4 +4,9 @@ patch_len: 8
 gcn_hidden_dim: 128
 gcn_emb_dim: 1024
 fusion_dim: 1024
-freeze_moment: true
+freeze_moment: false
+#num_channels: 20
+use_lora: True        # Enable LoRA
+lora_rank: 8
+lora_alpha: 16
+lora_dropout: 0.1

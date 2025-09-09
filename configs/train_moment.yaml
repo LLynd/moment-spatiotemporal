@@ -1,0 +1,32 @@
+defaults:
+  - _self_
+  #- dataloader: linear/default
+  - dataloader@train_dataloader: hungary_chickenpox/train
+  - dataloader@test_dataloader: hungary_chickenpox/test
+  - loss: time_series_mse
+  - metric: linear
+  - optimizer: adamw
+  - models: moment_wrapper
+  - wandb: default
+  - fabric: single_gpu
+
+
+exp:
+  seed: 42
+  log_dir: # set during runtime to automatically created dir
+  patience: 10  # Number of epochs to wait before early stopping
+
+  dataset_name: hungary_chickenpox
+  run_func: 
+    _target_: experiment.train_moment.run
+
+  epochs: 100
+  log_frequency: 8
+  validation_frequency: 16
+  save_frequency: 8
+  output_dir: outputs
+  resume_from_checkpoint: False
+  checkpoint_freq: 8
+
+logging:
+  interval: 100

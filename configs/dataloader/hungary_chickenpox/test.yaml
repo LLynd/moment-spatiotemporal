@@ -1,0 +1,12 @@
+_target_: torch.utils.data.DataLoader
+dataset:
+  _target_: dataset.hungary_chickenpox.ChickenpoxDataset
+  split: test
+  data_path: "data/hungary_chickenpox(1).csv"
+  train_ratio: 0.8
+  seq_len: 96
+  seed: 42
+batch_size: 8
+collate_fn: 
+  _partial_: true
+  _target_: dataset.hungary_chickenpox.time_series_collate_fn

@@ -1,6 +1,8 @@
 defaults:
   - _self_
-  - dataloader: linear/default
+  #- dataloader: linear/default
+  - dataloader@train_dataloader: linear/train
+  - dataloader@test_dataloader: linear/test
   - loss: time_series_mse
   - metric: linear
   - optimizer: adamw
@@ -18,11 +20,12 @@ exp:
     _target_: experiment.train_joined_gcn_moment_reconstruction.run
 
   epochs: 100
-  log_frequency: 8
+  log_frequency: 16
   validation_frequency: 16
-  save_frequency: 8
+  save_frequency: 16
   output_dir: outputs
   resume_from_checkpoint: False
+  checkpoint_freq: 16
 
 logging:
   interval: 100
