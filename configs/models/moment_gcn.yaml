@@ -6,7 +6,7 @@ gcn_emb_dim: 1024
 fusion_dim: 1024
 freeze_moment: false
 #num_channels: 20
-use_lora: True        # Enable LoRA
+use_lora: False        # Enable LoRA
 lora_rank: 8
 lora_alpha: 16
 lora_dropout: 0.1

@@ -1,0 +1,25 @@
+_target_: models.sequential_head_reconstruction.SeqGNNMomentReconstruction
+moment_model:
+  _target_: models.moment_wrapper.MOMENTWrapper
+  pretrained_model: "AutonLab/MOMENT-1-large"
+  mode: "embedding"
+  freeze_moment: true
+
+gnn_model:
+  _target_: models.gnn_enhanced.EnhancedChannelGNN
+  emb_dim: 1024 #should work with 1024
+  num_channels: 2
+  num_layers: 4
+  hidden_dim: 768
+  dropout: 0.1
+  num_heads: 8
+
+reconstructor:
+  _target_: models.gnn_temporal_reconstructor.GNNTemporalReconstructor
+  emb_dim: 1024
+  patch_len: 8
+  num_channels: 2
+  hidden_dims: [512, 256]
+  dropout: 0.1
+
+use_revin: true

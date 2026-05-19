@@ -1,0 +1,27 @@
+defaults:
+  - _self_
+  - dataloader@train_dataloader: linear/train
+  - dataloader@test_dataloader: linear/test
+  - loss: spectral_consistency
+  - metric: linear
+  - optimizer: adamw
+  - models: sequential_head_reconstruction
+  - wandb: default
+  - fabric: single_gpu
+
+exp:
+  seed: 42
+  log_dir: # set during runtime to automatically created dir
+  dataset_name: ${train_dataloader.dataset_name}
+  run_func: 
+    _target_: experiment.train_sequential_gnn_moment_reconstruction.run
+  epochs: 50
+  log_frequency: 16
+  validation_frequency: 16
+  save_frequency: 16
+  output_dir: outputs
+  resume_from_checkpoint: False
+  checkpoint_freq: 16
+
+logging:
+  interval: 100

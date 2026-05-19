@@ -1,9 +1,9 @@
+# models/moment_wrapper.py
 import torch
 import torch.nn as nn
-import numpy as np
-from typing import Optional, Tuple, Union
 from momentfm import MOMENTPipeline
 from momentfm.utils.masking import Masking
+from peft import LoraConfig, get_peft_model, TaskType
 
 
 
@@ -12,171 +12,205 @@ class MOMENTWrapper(nn.Module):
         self,
         pretrained_model: str = "AutonLab/MOMENT-1-large",
         patch_len: int = 8,
-        freeze_encoder: bool = False,
+        emb_dim: int = 1024,
+        freeze_moment: bool = False,
+        mode: str = "reconstruction",
         mask_ratio: float = 0.3,
+        use_lora: bool = False,
+        lora_rank: int = 8,
+        lora_alpha: int = 16,
+        lora_dropout: float = 0.1,
         device: str = "cuda" if torch.cuda.is_available() else "cpu"
     ):
         """
-        MOMENT wrapper for time series imputation.
+        MOMENT wrapper for easy usage of the MOMENT time series foundation model.
         
         Args:
             pretrained_model: Name of pretrained MOMENT model
             patch_len: Length of time series patches
-            freeze_encoder: Whether to freeze the encoder weights
-            mask_ratio: Ratio of patches to mask during training
+            emb_dim: Output embedding dimension
+            freeze_moment: Whether to freeze MOMENT weights
+            mode: Operation mode - "embedding" or "reconstruction"
+            mask_ratio: Ratio of patches to mask during reconstruction training
+            use_lora: Whether to use LoRA for parameter-efficient fine-tuning
+            lora_rank: Rank for LoRA
+            lora_alpha: Alpha parameter for LoRA
+            lora_dropout: Dropout rate for LoRA
             device: Device to run the model on
         """
         super().__init__()
         self.patch_len = patch_len
+        self.mode = mode
         self.mask_ratio = mask_ratio
-        self.freeze_encoder = freeze_encoder
+        self.freeze_moment = freeze_moment
+        self.use_lora = use_lora
         self.device = device
         
-        # Load MOMENT pipeline for reconstruction
-        self.model = MOMENTPipeline.from_pretrained(
+        # Load MOMENT pipeline with appropriate task
+        task_name = "embedding" if mode == "embedding" else "reconstruction"
+        self.moment_model = MOMENTPipeline.from_pretrained(
             pretrained_model,
-            model_kwargs={'task_name': 'reconstruction'}
+            model_kwargs={'task_name': task_name}
         )
-        self.model.init()
-        self.model.to(device)
+        self.moment_model.init()
+        self.moment_model.to(device)
         
-        # Initialize masking
-        self.mask_generator = Masking(mask_ratio=mask_ratio)
+        # Apply LoRA if requested
+        if use_lora:
+            self._apply_lora(lora_rank, lora_alpha, lora_dropout)
         
-        # Freeze encoder if requested
-        if freeze_encoder:
-            for param in self.model.encoder.parameters():
+        # Initialize masking for reconstruction training
+        if mode == "reconstruction":
+            self.mask_generator = Masking(mask_ratio=mask_ratio)
+        
+        # Freeze parameters if requested and not using LoRA
+        if freeze_moment and not use_lora:
+            for param in self.moment_model.parameters():
                 param.requires_grad = False
+    
+    def _apply_lora(self, lora_rank, lora_alpha, lora_dropout):
+        """Apply LoRA to the MOMENT model"""
+        # Find target modules for LoRA
+        target_modules = []
+        for name, module in self.moment_model.named_modules():
+            if isinstance(module, (nn.Linear, nn.Conv1d, nn.Conv2d, nn.Embedding)):
+                target_modules.append(name.split('.')[-1])
         
-    def forward(
-            self, 
-            x: torch.Tensor, 
-            mask: Optional[torch.Tensor] = None,
-            input_mask: Optional[torch.Tensor] = None
-        ) -> torch.Tensor:
+        # Use unique layer names
+        target_modules = list(set(target_modules))
+        
+        # If no layers found, use common defaults
+        if not target_modules:
+            target_modules = ["query", "key", "value", "dense", "output", "fc1", "fc2"]
+        
+        lora_config = LoraConfig(
+            task_type=TaskType.FEATURE_EXTRACTION,
+            inference_mode=False,
+            r=lora_rank,
+            lora_alpha=lora_alpha,
+            lora_dropout=lora_dropout,
+            target_modules=target_modules
+        )
+        
+        self.moment_model = get_peft_model(self.moment_model, lora_config)
+        print("Applied LoRA to MOMENT model")
+        print(f"Trainable parameters: {self.moment_model.print_trainable_parameters()}")
+    
+    def forward(self, x, input_mask=None, mask=None):
         """
-        Forward pass for imputation.
+        Forward pass through MOMENT.
         
         Args:
-            x: Input tensor of shape (batch_size, n_channels, seq_len)
-            mask: Boolean mask indicating missing values (1=observed, 0=missing)
+            x: Input tensor of shape (batch_size, num_channels, seq_len)
             input_mask: Optional mask for valid timesteps
+            mask: Optional mask for patches during reconstruction
             
         Returns:
-            Reconstructed tensor of same shape as input
+            Either embeddings or reconstructed tensor based on mode
         """
-        batch_size, n_channels, seq_len = x.shape
-        
-        # Reshape to [batch_size * n_channels, 1, seq_len] for MOMENT
-        x_reshaped = x.reshape(-1, 1, seq_len)
-        
         # Create input_mask if not provided
         if input_mask is None:
-            input_mask = torch.ones(batch_size, seq_len, device=self.device)
+            input_mask = torch.ones(x.size(0), x.size(2), device=self.device)
         
-        # Repeat input_mask for each channel
-        input_mask_reshaped = input_mask.repeat_interleave(n_channels, dim=0)
-        
-        # Generate mask for training or use provided mask
-        if mask is None and self.training:
-            # Generate random mask for training
-            mask_reshaped = self.mask_generator.generate_mask(
-                x=x_reshaped, 
-                input_mask=input_mask_reshaped
-            ).to(self.device).long()
-        elif mask is not None:
-            # Use provided mask, reshape to match input
-            mask_reshaped = mask.reshape(-1, 1, seq_len)
+        # Get MOMENT outputs based on mode
+        if self.mode == "embedding":
+            outputs = self.moment_model(x_enc=x, input_mask=input_mask, reduction='none')
+            return outputs.embeddings
         else:
-            # For evaluation without mask, use all ones (no masking)
-            mask_reshaped = torch.ones_like(x_reshaped, device=self.device)
-        
-        # Ensure mask has the correct shape for RevIN
-        # RevIN expects mask to be (batch_size, n_channels, seq_len) or (batch_size, seq_len)
-        # Since we have reshaped to (batch_size * n_channels, 1, seq_len), we need to adjust
-        if mask_reshaped.dim() == 3 and mask_reshaped.size(1) == 1:
-            # Squeeze the channel dimension for RevIN compatibility
-            mask_for_revin = mask_reshaped.squeeze(1)
-        else:
-            mask_for_revin = mask_reshaped
-        
-        # Forward pass through MOMENT with properly shaped mask
-        output = self.model(
-            x_enc=x_reshaped, 
-            input_mask=input_mask_reshaped, 
-            mask=mask_for_revin
-        )
-        
-        # Get reconstruction and reshape back to original shape
-        reconstruction = output.reconstruction
-        reconstruction = reconstruction.reshape(batch_size, n_channels, seq_len)
-        
-        return reconstruction
-    
-    def impute(
-        self, 
-        x: torch.Tensor, 
-        mask: Optional[torch.Tensor] = None,
-        input_mask: Optional[torch.Tensor] = None
-    ) -> torch.Tensor:
-        """
-        Impute missing values in the input time series.
-        
-        Args:
-            x: Input tensor with missing values
-            mask: Boolean mask indicating missing values (1=observed, 0=missing)
-            input_mask: Optional mask for valid timesteps
+            # For reconstruction, apply masking if training
+            if self.training and mask is None:
+                mask = self.mask_generator.generate_mask(
+                    x=x, input_mask=input_mask
+                ).to(x.device).long()
             
-        Returns:
-            Imputed time series
-        """
+            outputs = self.moment_model(x_enc=x, input_mask=input_mask, mask=mask)
+            
+            # Return reconstruction
+            if hasattr(outputs, 'reconstruction'):
+                return outputs.reconstruction
+            elif hasattr(outputs, 'reconstructions'):
+                return outputs.reconstructions
+            elif hasattr(outputs, 'pred'):
+                return outputs.pred
+            else:
+                return outputs
+
+    def impute(self, x, input_mask=None):
+        """Impute missing values using MOMENT"""
         self.eval()
         with torch.no_grad():
-            return self.forward(x, mask, input_mask)
+            return self.forward(x, input_mask=input_mask)
     
-    def fit(
-        self, 
-        train_loader: torch.utils.data.DataLoader,
-        val_loader: Optional[torch.utils.data.DataLoader] = None,
-        optimizer: torch.optim.Optimizer = None,
-        criterion: torch.nn.Module = None,
-        epochs: int = 10,
-        patience: int = 5,
-        verbose: bool = True
-    ) -> dict:
-        """
-        Fine-tune the model on a dataset.
+    def get_embeddings(self, x, input_mask=None):
+        """Get embeddings from MOMENT"""
+        original_mode = self.mode
+        if original_mode != "embedding":
+            self.switch_mode("embedding")
         
-        Args:
-            train_loader: DataLoader for training data
-            val_loader: Optional DataLoader for validation data
-            optimizer: Optimizer to use (default: Adam)
-            criterion: Loss function (default: MSELoss)
-            epochs: Number of training epochs
-            patience: Early stopping patience
-            verbose: Whether to print progress
-            
-        Returns:
-            Training history
-        """
-        self.train()
+        embeddings = self.forward(x, input_mask=input_mask)
         
-        # Default optimizer and loss
-        if optimizer is None:
-            optimizer = torch.optim.Adam(
-                filter(lambda p: p.requires_grad, self.parameters()), 
-                lr=1e-4
+        if original_mode != "embedding":
+            self.switch_mode(original_mode)
+        
+        return embeddings
+    
+    def switch_mode(self, new_mode, mask_ratio=0.3, freeze_moment=None, use_lora=None):
+        """Switch between embedding and reconstruction modes"""
+        self.mode = new_mode
+        self.mask_ratio = mask_ratio
+        
+        if freeze_moment is not None:
+            self.freeze_moment = freeze_moment
+        
+        if use_lora is not None:
+            self.use_lora = use_lora
+        
+        # Reinitialize the model with the new task
+        task_name = "embedding" if new_mode == "embedding" else "reconstruction"
+        self.moment_model = MOMENTPipeline.from_pretrained(
+            self.moment_model.config._name_or_path,
+            model_kwargs={'task_name': task_name}
+        )
+        self.moment_model.init()
+        self.moment_model.to(self.device)
+        
+        # Apply LoRA if requested
+        if self.use_lora:
+            self._apply_lora(
+                self.lora_config.r if hasattr(self, 'lora_config') else 8,
+                self.lora_config.lora_alpha if hasattr(self, 'lora_config') else 16,
+                self.lora_config.lora_dropout if hasattr(self, 'lora_config') else 0.1
             )
         
-        if criterion is None:
-            criterion = torch.nn.MSELoss()
+        # Set freezing based on mode
+        if new_mode == "embedding" or self.freeze_moment:
+            for param in self.moment_model.parameters():
+                param.requires_grad = False
+        else: 
+            for param in self.moment_model.parameters():
+                param.requires_grad = True
+                
+        # Initialize masking for reconstruction training
+        if new_mode == "reconstruction":
+            self.mask_generator = Masking(mask_ratio=mask_ratio)
+    
+    def fit(self, train_loader, val_loader=None, epochs=10, lr=1e-4, patience=5):
+        """Fine-tune MOMENT on custom data"""
+        # Set up optimizer - only train parameters that require gradients
+        trainable_params = [p for p in self.parameters() if p.requires_grad]
+        if not trainable_params:
+            print("No trainable parameters - model is frozen")
+            return
         
-        history = {'train_loss': [], 'val_loss': []}
+        optimizer = torch.optim.Adam(trainable_params, lr=lr)
+        criterion = torch.nn.MSELoss()
+        
         best_val_loss = float('inf')
         patience_counter = 0
         
         for epoch in range(epochs):
             # Training
+            self.train()
             train_loss = 0.0
             for batch in train_loader:
                 optimizer.zero_grad()
@@ -202,7 +236,6 @@ class MOMENTWrapper(nn.Module):
                 train_loss += loss.item()
             
             avg_train_loss = train_loss / len(train_loader)
-            history['train_loss'].append(avg_train_loss)
             
             # Validation
             if val_loader is not None:
@@ -221,29 +254,19 @@ class MOMENTWrapper(nn.Module):
                         val_loss += loss.item()
                 
                 avg_val_loss = val_loss / len(val_loader)
-                history['val_loss'].append(avg_val_loss)
                 
                 # Early stopping
                 if avg_val_loss < best_val_loss:
                     best_val_loss = avg_val_loss
                     patience_counter = 0
-                    # Save best model
-                    best_model_state = self.state_dict()
                 else:
                     patience_counter += 1
                     if patience_counter >= patience:
-                        if verbose:
-                            print(f"Early stopping at epoch {epoch+1}")
-                        # Load best model
-                        self.load_state_dict(best_model_state)
+                        print(f"Early stopping at epoch {epoch+1}")
                         break
-                
-                self.train()
             
-            if verbose:
-                if val_loader is not None:
-                    print(f"Epoch {epoch+1}/{epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}")
-                else:
-                    print(f"Epoch {epoch+1}/{epochs}, Train Loss: {avg_train_loss:.4f}")
-        
-        return history
+            # Log progress
+            if val_loader is not None:
+                print(f"Epoch {epoch+1}/{epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}")
+            else:
+                print(f"Epoch {epoch+1}/{epochs}, Train Loss: {avg_train_loss:.4f}")

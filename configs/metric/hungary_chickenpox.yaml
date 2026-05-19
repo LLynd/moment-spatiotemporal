@@ -1,0 +1,3 @@
+defaults:
+- log_reconstructions: hungary_chickenpox/default
+- log_wandb_metrics: hungary_chickenpox/default

@@ -1,25 +1,22 @@
+# metric/base.py
 import abc
 import torch
 import logging
-
+from typing import Literal
 
 log = logging.getLogger(__name__)
 
 class BaseMetric(abc.ABC, torch.nn.Module):
-    """Base class for time series metrics."""
-
-    def __init__(self):
+    def __init__(self, log_timing: Literal['epoch', 'train_end', 'step'] = 'epoch'):
         super(BaseMetric, self).__init__()
-        # Dummy parameter to ensure module has parameters
         self.dummy_parameter = torch.nn.Parameter(torch.zeros(1), requires_grad=True)
-
         self.batch_input: torch.Tensor | None = None
         self.batch_output: torch.Tensor | None = None
         self.batch_misc: dict = dict()
+        self.log_timing = log_timing
 
     @abc.abstractmethod
     def compute_and_log(self, fabric, misc, log_prefix=""):
-        """Compute metric from intermediate states and log results."""
         pass
 
     def forward(
@@ -66,7 +63,8 @@ class BaseMetric(abc.ABC, torch.nn.Module):
     def register_batch_misc(self, batch_misc: dict):
         """Register additional batch information"""
         self.batch_misc.update(batch_misc)
-
+        
+        
 
 class MetricsList(BaseMetric):
     """Class to store a list of metrics."""
@@ -77,7 +75,7 @@ class MetricsList(BaseMetric):
 
     def compute_and_log(self, fabric, misc, log_prefix=""):
         for metric in self.metrics:
-            metric.compute_and_log(fabric, log_prefix=log_prefix)
+            metric.compute_and_log(fabric, misc, log_prefix=log_prefix)  # Pass misc to each metric
 
     def precondition(self, conditions: dict):
         for metric in self.metrics:
@@ -90,7 +88,7 @@ class MetricsList(BaseMetric):
         batch_misc: dict = None,
     ):
         for metric in self.metrics:
-            metric.step(batch_input, batch_output)
+            metric.step(batch_input, batch_output, batch_misc)
 
     def register_batch_input(self, batch_input: torch.Tensor):
         for metric in self.metrics:
@@ -112,4 +110,4 @@ class MetricsList(BaseMetric):
     ):
         for metric in self.metrics:
             log.info(f"Accumulating {type(metric).__name__}")
-            metric.forward(batch_input, batch_output)
+            metric.forward(batch_input, batch_output, batch_misc)

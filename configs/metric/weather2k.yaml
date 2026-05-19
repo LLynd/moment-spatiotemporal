@@ -1,0 +1,3 @@
+defaults:
+- log_reconstructions: weather2k/default
+- log_wandb_metrics: weather2k/default

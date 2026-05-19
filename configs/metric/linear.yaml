@@ -1,2 +1,7 @@
 defaults:
 - log_reconstructions: linear/default
+#- log_ic_sensitivity: linear/default
+- log_loss_vs_ic: linear/default
+- log_noise_sensitivity: linear/default
+#- log_wandb_metrics: linear/default
+- log_loss_vs_percentage: linear/default

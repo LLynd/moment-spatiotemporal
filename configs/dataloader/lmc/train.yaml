@@ -1,0 +1,53 @@
+_target_: torch.utils.data.DataLoader
+batch_size: 16
+collate_fn:
+  _partial_: true
+  _target_: dataset.lmc.time_series_collate_fn
+dataset:
+  _target_: dataset.lmc.CoregionalizationDataset
+  split: train  # Changed to test
+  mode: synthetic
+  train_ratio: 0.8
+  seed: 42
+  synthetic_params:
+    num_trajectories: 1000
+    num_kernels: 3
+    num_channels: 5
+    num_timepoints: 96
+    t_span: [0, 10]
+    kernel_params:
+      rbf:
+        lengthscale: 1.0
+        variance: 1.0
+      matern32:
+        lengthscale: 1.5
+        variance: 0.8
+      periodic:
+        lengthscale: 1.0
+        period: 2.0
+        variance: 0.6
+    mixing_weights_dist:
+      test:
+        type: uniform
+        params:
+          low: -1
+          high: 1
+      train:
+        type: uniform
+        params:
+          low: -1
+          high: 1
+    noise_std: 0.1
+    initial_conditions_dist:
+      test:
+        type: uniform
+        params:
+          low: -2
+          high: 2
+      train:
+        type: gaussian
+        params:
+          mean: [0, 0, 0, 0, 0]
+          std: [1, 1, 1, 1, 1]
+          clip: [-2, 2]
+dataset_name: lmc

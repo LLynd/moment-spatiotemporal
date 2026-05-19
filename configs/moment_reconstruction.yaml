@@ -1,0 +1,30 @@
+defaults:
+  - _self_
+  - dataloader@test_dataloader: linear/test
+  - models: moment_wrapper/zero_shot_reconstruction
+  - metric: linear_moment
+  - wandb: default
+  - fabric: single_gpu
+
+_target_: experiment.moment_reconstruction.run
+
+exp:
+  run_func:
+    _target_: experiment.moment_reconstruction.run
+
+  seed: 42
+  dataset_name: ${test_dataloader.dataset_name}
+  output_dir: outputs/zero_shot
+  save_predictions: true
+
+  log_dir: # set during runtime to automatically created dir
+
+  epochs: 10
+  log_frequency: 16
+  validation_frequency: 16
+  save_frequency: 16
+  resume_from_checkpoint: False
+  checkpoint_freq: 16
+
+logging:
+  interval: 100

@@ -1,0 +1,4 @@
+_target_: metric.log_reconstructions.ReconstructionPlotMetric
+num_samples: 10
+dataset_type: ${dataset.name}
+log_timing: epoch

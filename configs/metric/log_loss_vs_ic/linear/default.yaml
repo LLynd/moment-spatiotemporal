@@ -1,0 +1,2 @@
+_target_: metric.log_loss_vs_ic.LossVsICDistanceMetric
+loss_type: mse 

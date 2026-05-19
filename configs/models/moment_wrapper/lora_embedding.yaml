@@ -1,0 +1,11 @@
+_target_: models.moment_wrapper.MOMENTWrapper
+pretrained_model: "AutonLab/MOMENT-1-large"
+patch_len: 8
+emb_dim: 1024
+freeze_moment: False
+mode: "embedding"
+mask_ratio: 0.3
+use_lora: True
+lora_rank: 8
+lora_alpha: 16
+lora_dropout: 0.1

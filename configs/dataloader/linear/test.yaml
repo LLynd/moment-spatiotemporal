@@ -1,9 +1,30 @@
+# configs/dataset/linear.yaml
 _target_: torch.utils.data.DataLoader
-dataset:
-  _target_: dataset.linear.LinearSystemDataset
-  split: test 
-  mode: synthetic
-batch_size: 8
-collate_fn: 
+batch_size: 4
+collate_fn:
   _partial_: true
   _target_: dataset.linear.time_series_collate_fn
+dataset:
+  _target_: dataset.linear.LinearSystemDataset
+  split: test
+  mode: synthetic
+  train_ratio: 0.8
+  seed: 42
+  synthetic_params:
+    num_trajectories: 1000
+    system_type: stable_node
+    num_timepoints: 96
+    t_span: [0, 10]
+    distribution_config:
+      test:
+        type: uniform
+        params:
+          low: -2
+          high: 2
+      train:
+        type: gaussian
+        params:
+          mean: [0, 0]
+          std: [1, 1]
+          clip: [-2, 2]
+dataset_name: linear_stable_spiral #${dataset.synthetic_params.system_type}

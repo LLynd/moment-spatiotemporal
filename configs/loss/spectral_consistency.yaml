@@ -1,0 +1,5 @@
+_target_: loss.spectral_consistency.SpectralConsistencyLoss
+mse_weight: 1.0
+spectral_weight: 0.1
+reduce_time: true
+reduce_features: true

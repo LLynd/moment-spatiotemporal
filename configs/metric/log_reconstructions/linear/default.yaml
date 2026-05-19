@@ -1,1 +1,3 @@
 _target_: metric.log_reconstructions.ReconstructionPlotMetric
+num_samples: 10
+dataset_type: linear_node

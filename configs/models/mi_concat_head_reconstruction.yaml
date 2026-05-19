@@ -1,0 +1,43 @@
+_target_: models.concat_head_reconstruction.ModularReconstructor
+patch_len: 8
+use_patching: true
+use_revin: true
+
+networks:
+  gnn:
+    _target_: models.mutual_information_gnn.FastMutualInformationChannelGCN
+    patch_len: 8
+    hidden_dim: 128
+    emb_dim: 1024
+    num_channels: 2
+    mi_temperature: 0.1
+    learnable_edges: true
+    mi_approximation: true
+
+  moment:
+    _target_: models.moment_wrapper.MOMENTWrapper
+    pretrained_model: "AutonLab/MOMENT-1-large"
+    patch_len: 8
+    emb_dim: 1024
+    freeze_moment: True
+    mode: "embedding"
+    mask_ratio: 0.3
+    use_lora: False
+    lora_rank: 8
+    lora_alpha: 16
+    lora_dropout: 0.1
+  
+
+fusion:
+  _target_: models.concat_head_reconstruction.FusionProjection
+  input_dim: 2048  # Will be automatically set to sum of network output_dims
+  output_dim: 1024
+  hidden_dim: 512
+  dropout_rate: 0.1
+
+reconstruction_head:
+  _target_: models.concat_head_reconstruction.ReconstructionMLP
+  input_dim: 1024
+  output_dim: 8
+  hidden_dims: [512, 256]
+  dropout_rate: 0.1

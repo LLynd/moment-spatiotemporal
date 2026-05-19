@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from momentfm import MOMENTPipeline
-from peft import LoraConfig, get_peft_model, TaskType
+from peft import LoraConfig, get_peft_model, TaskType #use bigger lora rank
 
 class ChannelGCN(nn.Module):
     def __init__(self, patch_len=8, hidden_dim=128, emb_dim=1024, num_channels=20):  # Changed default to 20

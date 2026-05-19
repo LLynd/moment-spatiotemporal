@@ -1,0 +1,3 @@
+_target_: metric.log_loss_vs_percentage.LossAcceptanceCurveMetric
+percentiles: [25, 50, 75, 90]
+n_thresholds: 50

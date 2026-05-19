@@ -1,0 +1,5 @@
+_target_: models.gnn_basic.ChannelGCN
+patch_len: 8
+hidden_dim: 128
+emb_dim: 1024
+num_channels: 2
