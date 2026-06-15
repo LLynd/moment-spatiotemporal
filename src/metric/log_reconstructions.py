@@ -238,38 +238,6 @@ class ReconstructionPlotMetric(BaseMetric):
         plt.tight_layout(rect=[0, 0, 1, 0.96])  # Adjust for suptitle
         return fig
     
-    # Explicitly define the required methods from BaseMetric
-    def register_batch_input(self, batch_input: torch.Tensor):
-        """Register input time series batch"""
-        self.batch_input = batch_input
-        
-    def register_batch_output(self, batch_output: torch.Tensor):
-        """Register output/reconstructed time series batch"""
-        self.batch_output = batch_output
-        
-    def register_batch_misc(self, batch_misc: dict):
-        """Register additional batch information"""
-        self.batch_misc.update(batch_misc)
-        
-    def step(
-        self,
-        batch_input: torch.Tensor = None,
-        batch_output: torch.Tensor = None,
-        batch_misc: dict = None,
-    ):
-        """Process a batch of data"""
-        self.forward(
-            batch_input if batch_input is not None else self.batch_input,
-            batch_output if batch_output is not None else self.batch_output,
-            batch_misc if batch_misc is not None else self.batch_misc,
-        )
-
-        # Clear batch data after processing
-        self.batch_input = None
-        self.batch_output = None
-        self.batch_misc = dict()
-        
     def precondition(self, conditions: dict):
-        """Set preconditions for metric computation"""
         if 'dataset_type' in conditions:
             self.dataset_type = conditions['dataset_type']

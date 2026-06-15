@@ -38,8 +38,10 @@ def save_checkpoint(
         log.warning("Checkpoint path is empty, skipping save")
         return
     
-    # Ensure directory exists
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    # Ensure directory exists (dirname is empty when path is a bare filename)
+    dir_path = os.path.dirname(path)
+    if dir_path:
+        os.makedirs(dir_path, exist_ok=True)
     
     try:
         fabric.save(path, state)

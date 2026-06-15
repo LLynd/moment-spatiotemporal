@@ -1,8 +1,6 @@
 import numpy as np
-import torch
 from pathlib import Path
 from omegaconf import DictConfig
-from hydra.utils import instantiate
 
 import utils
 import logging
@@ -24,7 +22,7 @@ def run(config: DictConfig):
     log.info(f"Generating dataset with parameters: {config.dataset}")
     
     # Generate full dataset
-    full_data = LinearSystemDataset._generate_trajectory_dataset(
+    full_data = LinearSystemDataset._generate_synthetic_data(
         num_trajectories=config.dataset.num_trajectories,
         system_type=config.dataset.system_type,
         num_timepoints=config.dataset.num_timepoints,

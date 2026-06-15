@@ -2,13 +2,14 @@ import torch
 import numpy as np
 import pandas as pd
 from torch.utils.data import Dataset, Subset
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Union, Dict, Tuple, Optional
 
 @dataclass
 class Batch:
     index: torch.Tensor
     data: torch.Tensor  # (batch_size, num_counties, seq_len)
+    initial: Optional[torch.Tensor] = None  # not available for this dataset
 
 def time_series_collate_fn(batch):
     indices = torch.tensor([item[0] for item in batch])

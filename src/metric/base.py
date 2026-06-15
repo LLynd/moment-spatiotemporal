@@ -9,7 +9,7 @@ log = logging.getLogger(__name__)
 class BaseMetric(abc.ABC, torch.nn.Module):
     def __init__(self, log_timing: Literal['epoch', 'train_end', 'step'] = 'epoch'):
         super(BaseMetric, self).__init__()
-        self.dummy_parameter = torch.nn.Parameter(torch.zeros(1), requires_grad=True)
+        self.register_buffer("_placeholder", torch.zeros(1))
         self.batch_input: torch.Tensor | None = None
         self.batch_output: torch.Tensor | None = None
         self.batch_misc: dict = dict()
@@ -71,7 +71,7 @@ class MetricsList(BaseMetric):
 
     def __init__(self, metrics: list[BaseMetric]):
         super(MetricsList, self).__init__()
-        self.metrics = metrics
+        self.metrics = torch.nn.ModuleList(metrics)
 
     def compute_and_log(self, fabric, misc, log_prefix=""):
         for metric in self.metrics:

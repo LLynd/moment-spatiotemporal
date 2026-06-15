@@ -1,0 +1,14 @@
+_target_: models.gated_fusion.GatedResidualReconstructor
+
+pretrained_model: "AutonLab/MOMENT-1-large"
+patch_len: 8
+gcn_hidden_dim: 128
+gcn_emb_dim: 1024
+num_channels: 2
+freeze_moment: true
+use_lora: false
+lora_rank: 8
+lora_alpha: 16
+lora_dropout: 0.1
+# adjacency: null  # set to a path or inline tensor to use a fixed graph prior
+graph_prior: learned  # tracked in wandb.config for filtering

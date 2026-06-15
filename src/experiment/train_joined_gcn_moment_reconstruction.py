@@ -1,23 +1,17 @@
 import torch
-import os
 from omegaconf import DictConfig
 from hydra.utils import instantiate
 import utils
-from functools import partial
 from metric.base import MetricsList
 import logging
 from utils.checkpointing import (
     get_checkpoint_path,
     save_checkpoint,
     load_checkpoint,
-    calculate_loaded_run_percentage,
 )
-import torch.multiprocessing as mp
-import wandb
 from tqdm import tqdm
 from dataset.linear import time_series_collate_fn
 from loss.time_series_mae import TimeSeriesMAELoss
-mp.set_start_method("spawn", force=True)
 
 log = logging.getLogger(__name__)
 torch.set_float32_matmul_precision("medium")
@@ -165,20 +159,16 @@ def run_training_epoch(model, dataloader, loss_fn, mae_loss_fn, optimizer, fabri
                 avg_reg_loss = running_reg_loss / num_batches
                 avg_mae = running_mae / num_batches
                 
-                log_dict = {
+                fabric.log_dict({
                     f"{mode}/batch_loss": total_loss.item(),
                     f"{mode}/batch_main_loss": main_loss.item(),
                     f"{mode}/batch_reg_loss": reg_loss.item() if torch.is_tensor(reg_loss) else reg_loss,
                     f"{mode}/batch_avg_loss": avg_loss,
-                    f"{mode}/batch_avg_main_loss": avg_main_loss,
-                    f"{mode}/batch_avg_reg_loss": avg_reg_loss,
                     f"{mode}/batch_mae": mae.item(),
-                    f"{mode}/batch_avg_mae": avg_mae,
                     "epoch": epoch,
                     "batch": batch_idx,
-                    "lr": optimizer.param_groups[0]['lr'] if is_training else 0
-                }
-                fabric.log_dict(log_dict)
+                    "lr": optimizer.param_groups[0]["lr"],
+                })
             
             # Accumulate validation data for final metrics in last epoch
             if not is_training and epoch == config.exp.epochs - 1:
@@ -224,8 +214,8 @@ def run(config: DictConfig):
             start_epoch = checkpoint['epoch'] + 1
             log.info(f"Resuming from epoch {start_epoch}")
 
-        # Determine dataset type from config
-        dataset_type = "linear"
+        # Derive dataset type from the dataset class name (last segment of _target_)
+        dataset_type = config.train_dataloader.dataset.get("_target_", "linear").rsplit(".", 1)[-1]
         misc = {"dataset_type": dataset_type}
         
         # Collect all training initial conditions for LossVsICDistanceMetric
@@ -261,42 +251,31 @@ def run(config: DictConfig):
                 fabric, config, epoch, mode="train"
             )
             
-            # Log training epoch metrics
-            fabric.log_dict({
-                "train/epoch_loss": train_loss,
-                "train/epoch_main_loss": train_main_loss,
-                "train/epoch_reg_loss": train_reg_loss,
-                "train/epoch_mae": train_mae,
-                "epoch": epoch
-            })
-            
             # Testing phase
             test_loss, test_main_loss, test_reg_loss, test_mae, accumulated_data = run_training_epoch(
-                model, test_dataloader, loss_fn, mae_loss_fn, optimizer, 
+                model, test_dataloader, loss_fn, mae_loss_fn, optimizer,
                 fabric, config, epoch, mode="test"
             )
-            
-            # Log test epoch metrics
-            fabric.log_dict({
-                "test/epoch_loss": test_loss,
-                "test/epoch_main_loss": test_main_loss,
-                "test/epoch_reg_loss": test_reg_loss,
-                "test/epoch_mae": test_mae,
-                "epoch": epoch
-            })
-            
-            # WandB logging
-            wandb.log({
-                "train/epoch_loss": train_loss,
-                "train/epoch_main_loss": train_main_loss,
-                "train/epoch_reg_loss": train_reg_loss,
-                "train/epoch_mae": train_mae,
-                "test/epoch_loss": test_loss,
-                "test/epoch_main_loss": test_main_loss,
-                "test/epoch_reg_loss": test_reg_loss,
-                "test/epoch_mae": test_mae,
-                "epoch": epoch
-            })
+
+            # Single logging path through Fabric (synced to W&B via its logger)
+            log_dict = {
+                "train/loss": train_loss,
+                "train/main_loss": train_main_loss,
+                "train/reg_loss": train_reg_loss,
+                "train/mae": train_mae,
+                "test/loss": test_loss,
+                "test/main_loss": test_main_loss,
+                "test/reg_loss": test_reg_loss,
+                "test/mae": test_mae,
+                "epoch": epoch,
+            }
+
+            # Gate magnitude diagnostic — logged when the model has a gate
+            _inner = model._forward_module if hasattr(model, "_forward_module") else model
+            if hasattr(_inner, "gate_magnitude"):
+                log_dict["diagnostics/gate_magnitude"] = _inner.gate_magnitude()
+
+            fabric.log_dict(log_dict)
             
             # Checkpointing
             if epoch % config.exp.checkpoint_freq == 0:

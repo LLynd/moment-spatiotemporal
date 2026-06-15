@@ -160,3 +160,14 @@ cython_debug/
 #.idea/
 
 outputs/
+
+# Project data and artifacts (store externally, not in git)
+data/
+numpy_files/
+wandb/
+*.npz
+*.ckpt
+*.pt
+
+# Hydra outputs
+multirun/

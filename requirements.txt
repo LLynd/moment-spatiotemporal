@@ -1,4 +1,38 @@
-huggingface-hub==0.24.0
-numpy==1.25.2
-torch==2.0.1
-transformers==4.33.3
+# Core deep learning
+torch==2.1.0
+torchvision==0.16.0
+
+# PyTorch Geometric — match wheels to your CUDA version
+# See: https://data.pyg.org/whl/
+torch-geometric==2.4.0
+torch-scatter==2.1.2
+torch-sparse==0.6.18
+
+# Lightning / training infrastructure
+lightning==2.1.3
+
+# Hydra (config management)
+hydra-core==1.3.2
+omegaconf==2.3.0
+
+# Hugging Face / MOMENT foundation model
+transformers==4.36.2
+huggingface-hub==0.20.3
+peft==0.7.1
+tokenizers>=0.14
+
+# W&B (experiment tracking)
+wandb==0.16.3
+
+# Scientific computing
+numpy==1.26.3
+scipy==1.12.0
+pandas==2.1.4
+scikit-learn==1.4.0
+
+# Plotting
+matplotlib==3.8.2
+
+# Utilities
+tqdm==4.66.1
+Pillow==10.2.0

@@ -1,9 +1,7 @@
 import torch
-import os
 from omegaconf import DictConfig
 from hydra.utils import instantiate
 import utils
-from functools import partial
 from metric.base import MetricsList
 import logging
 from utils.checkpointing import (
@@ -11,13 +9,10 @@ from utils.checkpointing import (
     save_checkpoint,
     load_checkpoint,
 )
-import torch.multiprocessing as mp
 import wandb
 from tqdm import tqdm
 from dataset.linear import time_series_collate_fn
 from loss.time_series_mae import TimeSeriesMAELoss
-
-mp.set_start_method("spawn", force=True)
 log = logging.getLogger(__name__)
 torch.set_float32_matmul_precision("medium")
 

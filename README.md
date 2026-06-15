@@ -1,206 +1,198 @@
-<div align="center">
-<img width="60%" alt="MOMENT" src="assets/MOMENT Logo.png">
-<h1>MOMENT: A Family of Open Time-series Foundation Models</h1>
+# moment-spatiotemporal
 
-[![preprint](https://img.shields.io/static/v1?label=arXiv&message=2402.03885&color=B31B1B&logo=arXiv)](https://arxiv.org/abs/2402.03885)
-[![huggingface](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Model-FFD21E)](https://huggingface.co/AutonLab/MOMENT-1-large)
-[![huggingface](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Dataset-FFD21E)](https://huggingface.co/datasets/AutonLab/Timeseries-PILE)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](https://opensource.org/license/MIT)
-[![Python: 3.11](https://img.shields.io/badge/Python-3.11-blue)]()
+**Research question:** When does explicit graph structure over channels improve time-series reconstruction beyond what a pre-trained foundation model alone achieves — and can we measure that benefit precisely?
 
-</div>
+This project fuses the [MOMENT](https://github.com/moment-timeseries-foundation-model/moment) time-series foundation model with graph neural networks (GCN) operating over the channel dimension, and studies the conditions (dataset synergy, graph prior quality, IC distance) under which the graph branch genuinely helps.
 
-## 🔥 News
-- Interested in LLM Agents for (Time Series) Machine Learning Engineering? Check out our latest work [TimeSeriesGym: A Scalable Benchmark for Time Series Machine Learning Engineering Agents](https://github.com/moment-timeseries-foundation-model/TimeSeriesGym)
-- We just released the [small](https://huggingface.co/AutonLab/MOMENT-1-small) and [base](https://huggingface.co/AutonLab/MOMENT-1-base) versions of the MOMENT model. 
-- 🔥🔥🔥 We released [MOMENT research](https://github.com/moment-timeseries-foundation-model/moment-research) code, so you can pre-train your own time series foundation model, with your own data, and reproduce experiments from [our paper](https://arxiv.org/abs/2402.03885)!
-- We fixed an issue with Classification where MOMENT was unable to handle multi-channel inputs. 
-- MOMENT was accepted at ICML 2024!
-- Interested in multimodal time series & text foundation models? Check out our preliminary work on JoLT (**Jo**intly **L**earned Represenations for **T**ime series & **T**ext) [[AAAI 2024 Student Abstract](https://ojs.aaai.org/index.php/AAAI/article/view/30423), [NeurIPS 2023 DGM4H Workshop](https://openreview.net/forum?id=UVF1AMBj9u)]. JoLT won the best student abstract presentation at AAAI! Stay tuned for multimodal time series & text foundation models!
+---
 
-## 📖 Introduction
-We introduce MOMENT, a family of open-source foundation models for general-purpose time-series analysis. Pre-training large models on time-series data is challenging due to (1) the absence a large and cohesive public time-series repository, and (2) diverse time-series characteristics which make multi-dataset training onerous. Additionally, (3) experimental benchmarks to evaluate these models especially in scenarios with limited resources, time, and supervision, are still in its nascent stages. To address these challenges, we compile a large and diverse collection of public time-series, called the Time-series Pile, and systematically tackle time-series-specific challenges to unlock large-scale multi-dataset pre-training. Finally, we build on recent work to design a benchmark to evaluate time-series foundation models on diverse tasks and datasets in limited supervision settings. Experiments on this benchmark demonstrate the effectiveness of our pre-trained models with minimal data and task-specific fine-tuning. Finally, we present several interesting empirical observations about large pre-trained time-series models.
+## Pipeline
 
-### MOMENT: One Model, Multiple Tasks, Datasets & Domains
+```text
+Input (B, C, T)
+    │
+    ├─── MOMENT (frozen / LoRA) ──────────────► h_moment (B, C, P, d_model)
+    │                                                │
+    └─── ChannelGCN (learned / prior adj.) ──► h_gcn ─┤  gate * Proj(h_gcn)
+                                                       │
+                                             h_fused = h_moment + gate * Proj(h_gcn)
+                                                       │
+                                             ReconstructionMLP ──► recon (B, C, T)
+```
 
-<div align="center">
-<img width="60%" alt="MOMENT: One Model, Multiple Tasks, Datasets & Domains" src="https://github.com/moment-timeseries-foundation-model/moment/assets/26150479/90c7d055-36d2-42aa-92b1-c5cfade22b3e">
-</div>
+`gate` is a scalar parameter initialised to 0.  At training start the model is
+identical to MOMENT-only.  Training opens the gate when the graph branch
+reduces loss.  `diagnostics/gate_magnitude` is logged every epoch — this is the
+primary diagnostic for graph utility.
 
-MOMENT on different datasets and tasks, without any parameter updates:
-- _Imputation:_ Better than statistical imputation baselines
-- _Anomaly Detection:_ Second best $F_1$ than all baselines
-- _Classification:_ More accurate than 11 / 16 compared methods
-- _Short-horizon Forecasting:_ Better than ARIMA on some datasets
+---
 
-By linear probing (fine-tuning the final linear layer): 
-- _Imputation:_ Better than baselines on 4 / 6 datasets
-- _Anomaly Detection:_ Best $F_1$
-- _Long-horizon Forecasting:_ Competitive in some settings
+## Repo map
 
-### MOMENT Captures the Language of Time Series
-Principal components of the embeddings of synthetically generated sinusoids suggest that MOMENT can capture subtle trend, scale, frequency, and phase information. In each experiment, $c$ controls the factor of interest, for example the power of the trend polynomial $c \in [\frac{1}{8}, 8)$ (Oreshkin et al., 2020). We generate multiple sine waves by varying $c$, derive their sequence-level representations using MOMENT, and visualize them in a 2-dimensional space using PCA.
+```text
+src/
+  experiment/         # run() functions called by Hydra
+    train_joined_gcn_moment_reconstruction.py   <- main training loop
+    finetune_moment_reconstruction.py
+    moment_reconstruction.py
+    generate_linear_system_dataset.py
+    train_sequential_gnn_moment_reconstruction.py
+    train_joined_gcn_moment_forecasting.py
 
-<div align="center">
-<img width="60%" alt="MOMENT Captures the Language of Time Series" src="https://github.com/moment-timeseries-foundation-model/moment/assets/26150479/fce67d3e-84ff-4219-bef2-9079162c4c9b">
-</div>
+  models/
+    gated_fusion.py           <- GatedResidualReconstructor  (Phase-3 model)
+    concat_head_reconstruction.py  <- ModularReconstructor   (baseline)
+    moment_gcn.py             <- MOMENTGCNReconstructor       (earlier design)
+    joined_gcn_moment.py      <- SpatialGNN / PatchReconstructor
+    moment_wrapper.py
+    mutual_information_gnn.py
+    gnn_{basic,enhanced,gat,temporal_reconstructor}.py
+    sequential_head_reconstruction.py
 
-### MOMENT Learns Meaningful Representation of Data
-PCA visualizations of representations learned by MOMENT on the [ECG5000](https://paperswithcode.com/dataset/ecg5000) dataset in UCR Classification Archive. Here different colors represent different classes. Even without dataset-specific fine-tuning, MOMENT learns distinct representations for different classes.
+  dataset/
+    linear.py          <- Stable Spiral (synthetic, main benchmark)
+    lmc.py             <- Linear Model of Coregionalization
+    sere.py
+    weather2k.py
+    hungary_chickenpox.py
 
-<div align="center">
-<img width="60%" alt="MOMENT Learns Meaningful Representation of Data" src="https://github.com/moment-timeseries-foundation-model/moment/assets/26150479/cb7b5233-a215-4287-8576-9625f002c1ff">
-</div>
+  loss/                <- MSE, MAE, cosine, spectral-consistency, Sinkhorn, KL
+  metric/              <- LossVsICDistance, LossVsPercentage, NoiseSensitivity, ...
+  utils/               <- wandb.py (setup_wandb, log_epoch, log_diagnostics)
+                          hydra.py, checkpointing.py
 
-### Architecture in a Nutshell
+  analysis/            <- W&B cross-run toolkit
+    runs.py            <- fetch_runs, fetch_history, fetch_artifact_arrays
+    plotting.py        <- grid_compare, plot_loss_vs_ic, acceptance_curves, ...
 
-A time series is broken into disjoint fixed-length sub-sequences called patches, and each patch is mapped into a D-dimensional patch embedding. During pre-training, we mask patches uniformly at random by replacing their patch embeddings using a special mask embedding `[MASK]`. The goal of pre-training is to learn patch embeddings which can be used to reconstruct the input time series using a light-weight reconstruction head.
+configs/
+  train_joined_gcn_moment_reconstruction.yaml   <- main training config
+  models/
+    gated_fusion.yaml          <- GatedResidualReconstructor
+    concat_head_reconstruction.yaml
+    moment_gcn.yaml
+    ...
+  dataloader/{linear,lmc,weather2k,hungary_chickenpox}/
+  loss/, metric/, optimizer/, fabric/, wandb/
 
-<div align="center">
-    <img src="assets/moment_architecture.png" width="60%">
-</div>
+notebooks/
+  compare_runs.ipynb   <- fetch -> filter -> grid_compare demo
 
-## 🧑‍💻 Usage
+momentfm/              <- vendored MOMENT foundation model (do not edit)
+```
 
-**Recommended Python Version:** Python 3.11 (support for additional versions is expected soon).
+---
 
-You can install the `momentfm` package using pip:
+## Experiments
+
+All experiments are launched via `python src/main.py --config-name=<config>`.
+Hydra writes outputs to `outputs/<date>/<time>/` and logs to W&B project
+`moment-spatiotemporal`.
+
+### Gated fusion (Phase 3 — primary experiment)
+
 ```bash
-pip install momentfm
+python src/main.py --config-name=train_joined_gcn_moment_reconstruction \
+  models=gated_fusion \
+  exp.epochs=50 \
+  train_dataloader.dataset.synthetic_params.num_trajectories=1000
 ```
-Alternatively, to install the latest version directly from the GitHub repository:
+
+Watch `diagnostics/gate_magnitude` in W&B.  If it stays near 0, the graph
+branch is not helping — that is the diagnostic for the null result.
+
+### MOMENT-only baseline
+
 ```bash
-pip install git+https://github.com/moment-timeseries-foundation-model/moment.git
+python src/main.py --config-name=moment_reconstruction
 ```
 
-To load the pre-trained model for one of the tasks, use one of the following code snippets:
+### Modular concat baseline
 
-**Forecasting**
+```bash
+python src/main.py --config-name=train_joined_gcn_moment_reconstruction \
+  models=concat_head_reconstruction
+```
+
+### MOMENT fine-tune
+
+```bash
+python src/main.py --config-name=finetune_moment_reconstruction
+```
+
+### Smoke test (CPU, tiny dataset — CI canary)
+
+```bash
+python src/main.py --config-name=train_joined_gcn_moment_reconstruction \
+  models=gated_fusion \
+  train_dataloader.dataset.synthetic_params.num_trajectories=8 \
+  test_dataloader.dataset.synthetic_params.num_trajectories=8 \
+  exp.epochs=1 \
+  fabric=single_gpu
+```
+
+---
+
+## Setup
+
+```bash
+conda env create -f environment.yml
+conda activate moment-spatiotemporal
+pip install -e .          # installs the vendored momentfm package
+```
+
+> **PyTorch Geometric wheels** must match your CUDA version.
+> See [https://data.pyg.org/whl/](https://data.pyg.org/whl/) and update `torch-scatter` / `torch-sparse`
+> in `environment.yml` accordingly.
+
+**Data:** datasets are not stored in this repo (see `.gitignore`).
+Download or symlink them into `data/` before running real-data experiments.
+Synthetic datasets (linear, LMC) are generated on-the-fly.
+
+---
+
+## Cross-run analysis
+
+After running experiments, open `notebooks/compare_runs.ipynb` to:
+
+1. Fetch all finished runs from W&B
+2. Filter by backbone / dataset / graph prior
+3. Plot `grid_compare` (loss + MAE side by side), gate magnitude, loss-vs-IC
+   scatter, and acceptance curves — all on shared axes with stable colors
+
+Or use the API directly:
+
 ```python
-from momentfm import MOMENTPipeline
+from analysis.runs import fetch_runs, fetch_history
+from analysis.plotting import grid_compare
 
-model = MOMENTPipeline.from_pretrained(
-    "AutonLab/MOMENT-1-large", 
-    model_kwargs={
-        "task_name": "forecasting",
-        "forecast_horizon": 96
-    },
-)
-model.init()
+df = fetch_runs(filters={"config.cfg.cfg.dataset": "linear"})
+history = fetch_history(df["id"].tolist(),
+                        keys=["train/loss", "test/loss",
+                               "diagnostics/gate_magnitude"])
+history["group"] = history["run_id"].map(df.set_index("id")["group"])
+fig = grid_compare(history, ["train/loss", "test/loss",
+                              "diagnostics/gate_magnitude"], group_by="group")
 ```
 
-**Classification**
-```python
-from momentfm import MOMENTPipeline
+---
 
-model = MOMENTPipeline.from_pretrained(
-    "AutonLab/MOMENT-1-large", 
-    model_kwargs={
-        "task_name": "classification",
-        "n_channels": 1,
-        "num_class": 2
-    },
-)
-model.init()
-```
+## Key metrics (W&B naming)
 
-**Anomaly Detection, Imputation, and Pre-training**
-```python
-from momentfm import MOMENTPipeline
+| Key                          | Meaning                                     |
+| ---------------------------- | ------------------------------------------- |
+| `train/loss`, `test/loss`    | Primary reconstruction loss (epoch avg)     |
+| `train/mae`, `test/mae`      | MAE (epoch avg)                             |
+| `diagnostics/gate_magnitude` | abs(gate) — graph branch contribution       |
+| `final/loss_vs_ic_*`         | Loss-vs-IC-distance analysis (end of run)   |
+| `final/loss_vs_percentage_*` | Acceptance-rate curves                      |
+| `cfg.*`                      | Flat config keys for W&B filtering          |
 
-model = MOMENTPipeline.from_pretrained(
-    "AutonLab/MOMENT-1-large", 
-    model_kwargs={"task_name": "reconstruction"},
-)
-model.init()
-```
+---
 
-**Representation Learning**
-```python
-from momentfm import MOMENTPipeline
+## Vendored dependency
 
-model = MOMENTPipeline.from_pretrained(
-    "AutonLab/MOMENT-1-large", 
-    model_kwargs={"task_name": "embedding"},
-)
-model.init()
-```
-
-## 🧑‍🏫 Tutorials
-
-<!-- We provide tutorials to demonstrate how to use and fine-tune our pre-trained model on various tasks. -->
-Here is the list of tutorials and reproducibile experiments to get started with MOMENT for various tasks:
-- [Forecasting](./tutorials/forecasting.ipynb)
-- [Classification](./tutorials/classification.ipynb)
-- [Anomaly Detection](./tutorials/anomaly_detection.ipynb)
-- [Imputation](./tutorials/imputation.ipynb)
-- [Representation Learning](./tutorials/representation_learning.ipynb)
-- [Real-world Electrocardiogram (ECG) Case Study](./tutorials/ptbxl_classification.ipynb) -- This tutorial also shows how to fine-tune MOMENT for a real-world ECG classification problem, performing training and inference on multiple GPUs and parameter efficient fine-tuning (PEFT). 
-
-Special thanks to [Yifu Cai](https://github.com/raycai420) and [Arjun Choudhry](https://github.com/Arjun7m) for the tutorials!
-
-All these experiments can be reproduced on a single NVIDIA A6000 GPU with 48 GiB RAM.
-
-> [!TIP]
-> Have more questions about using MOMENT? Checkout [Frequently Asked Questions](https://docs.google.com/document/d/18P3-ghnFXO57Wyvg6IuMNOzDyHpR0RxQlkvBWig2DiI/edit?usp=sharing), and you might find your answer!
-
-## BibTeX
-
-```bibtex
-@inproceedings{goswami2024moment,
-  title={MOMENT: A Family of Open Time-series Foundation Models},
-  author={Mononito Goswami and Konrad Szafer and Arjun Choudhry and Yifu Cai and Shuo Li and Artur Dubrawski},
-  booktitle={International Conference on Machine Learning},
-  year={2024}
-}
-```
-
-
-## ⛑️ Research Code
-We designed this codebase to be extremely lightweight, and in the process removed a lot of code! We released the complete but messier research code [here](https://github.com/moment-timeseries-foundation-model/moment-research). This includes code to handle different datasets, and scripts for pre-training, fine-tuning and evaluating MOMENT alongside other baselines. An early version of this code was available on [Anonymous Github](https://anonymous.4open.science/r/BETT-773F/README.md).
-
-## ➕ Contributions
-We encourage researchers to contribute their methods and datasets to MOMENT. We are actively working on contributing guidelines. Stay tuned for updates!
-
-## 📰 Coverage
-- [Moment: A Family of Open Time-Series Foundation Models](https://ai.plainenglish.io/moment-a-family-of-open-time-series-foundation-models-80f5135ca35b), Medium post by Samuel Chazy
-- [MOMENT: A Foundation Model for Time Series Forecasting, Classification, Anomaly Detection](https://towardsdatascience.com/moment-a-foundation-model-for-time-series-forecasting-classification-anomaly-detection-1e35f5b6ca76), Towards Datascience by Nikos Kafritsas
-- [CMU Researchers Propose MOMENT: A Family of Open-Source Machine Learning Foundation Models for General-Purpose Time Series Analysis](https://www.marktechpost.com/2024/05/15/cmu-researchers-propose-moment-a-family-of-open-source-machine-learning-foundation-models-for-general-purpose-time-series-analysis/), MarketTechPost article by Mohammad Asjad
-- [ARTIFICIAL INTELLIGENCEThe Rise of Time-Series Foundation Models for Data Analysis and Forecasting](https://www.unite.ai/the-rise-of-time-series-foundation-models-for-data-analysis-and-forecasting/), Unite AI blog by 
-Dr. Tehseen Zia
-- [Time Series AI: MOMENT Model](https://www.youtube.com/watch?v=D87XbbdB11M), Webinar hosted by [Gradient AI](https://gradient.ai/)
-- [Forecasting Impact, Panel on Foundational Models with Azul Garza Ramírez](https://www.buzzsprout.com/1641538/15433744-panel-on-foundational-models-with-azul-garza-ramirez-and-mononito-goswami-part-1), Podcast hosted by Mariana Menchero and Faranak Golestaneh on behalf of the [International Institute of Forecasters](https://forecasters.org/publications/forecasting-impact-podcast/)
-
-
-## 🤟 Contemporary Work
-There's a lot of cool work on building time series forecasting foundation models! Here's an incomplete list. Checkout Table 9 in our [paper](https://arxiv.org/abs/2402.03885) for qualitative comparisons with these studies: 
-- TimeGPT-1 by [Nixtla](https://www.nixtla.io/), [[Paper](https://arxiv.org/abs/2310.03589), [API](https://github.com/Nixtla/nixtla)]
-- Lag-Llama: Towards Foundation Models for Probabilistic Time Series Forecasting by Morgan Stanley and ServiceNow Research, [[Paper](https://arxiv.org/abs/2310.08278), [Code](https://github.com/time-series-foundation-models/lag-llama), [Hugging Face](https://huggingface.co/time-series-foundation-models/Lag-Llama)]
-- Tiny Time Mixers (TTMs): Fast Pre-trained Models for Enhanced Zero/Few-Shot Forecasting of Multivariate Time Series by IBM, [[Paper](https://arxiv.org/abs/2401.03955), [Hugging Face](https://huggingface.co/ibm-granite/granite-timeseries-ttm-v1)]
-- Moirai: A Time Series Foundation Model for Universal Forecasting [[Paper](https://arxiv.org/abs/2402.02592), [Code](https://github.com/SalesforceAIResearch/uni2ts), [Hugging Face](https://huggingface.co/Salesforce/moirai-1.0-R-large)]
-- A decoder-only foundation model for time-series forecasting by Google, [[Paper](https://arxiv.org/abs/2310.10688), [Code](https://github.com/google-research/timesfm), [Hugging Face](https://huggingface.co/google/timesfm-1.0-200m)]
-- Chronos: Learning the Language of Time Series by Amazon, [[Paper](https://arxiv.org/abs/2403.07815), [Code](https://github.com/amazon-science/chronos-forecasting), [Hugging Face](https://huggingface.co/collections/amazon/chronos-models-65f1791d630a8d57cb718444)]
-- Timer: Generative Pre-trained Transformers Are Large Time Series Models by THUML @ Tsinghua University, [[Paper](https://arxiv.org/abs/2402.02368), [Code](https://github.com/thuml/Large-Time-Series-Model?tab=readme-ov-file)]
-
-There's also some recent work on solving multiple time series modeling tasks in addition to forecasting: 
-- TOTEM: TOkenized Time Series EMbeddings for General Time Series Analysis [[Paper](https://arxiv.org/abs/2402.16412), [Code](https://github.com/SaberaTalukder/TOTEM)]
-
-## Changelog
-- (03/18) Add no reduction (`none`) in embedding mode. 
-
-## 🪪 License
-
-MIT License
-
-Copyright (c) 2024 Auton Lab, Carnegie Mellon University
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-See [MIT LICENSE](https://github.com/mononitogoswami/labelerrors/blob/main/LICENSE) for details.
-
-<img align="right" height ="120px" src="assets/cmu_logo.png">
-<img align="right" height ="110px" src="assets/autonlab_logo.png">
+`momentfm/` is a vendored copy of the MOMENT foundation model
+(AutonLab/MOMENT-1-large, ICML 2024).  It is kept here for reproducibility
+and should not be edited.  The pre-trained weights are downloaded from
+HuggingFace Hub at runtime.

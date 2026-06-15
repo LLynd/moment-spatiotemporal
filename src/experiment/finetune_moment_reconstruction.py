@@ -1,6 +1,5 @@
 # experiment/finetune_moment_imputation.py
 import torch
-import os
 from omegaconf import DictConfig
 from hydra.utils import instantiate
 import utils
@@ -11,7 +10,6 @@ from utils.checkpointing import (
     save_checkpoint,
     load_checkpoint,
 )
-import wandb
 from tqdm import tqdm
 from dataset.linear import time_series_collate_fn
 from loss.time_series_mae import TimeSeriesMAELoss
@@ -152,20 +150,15 @@ def run_training_epoch(model, dataloader, loss_fn, mae_loss_fn, optimizer, mask_
             # Forward pass
             reconstructed = model(x_reshaped, input_mask=input_mask_reshaped, mask=mask)
             
-            # Calculate loss only on masked patches
+            # Calculate loss only on masked patches (mask=1 → patch was hidden)
             original = x_reshaped
             recon_loss = loss_fn(reconstructed, original)
-            
-            # Create observed mask (1 for observed, 0 for masked)
-            observed_mask = input_mask_reshaped * (1 - mask)
-            
-            # Calculate masked loss
-            masked_loss = observed_mask * recon_loss
-            loss = masked_loss.nansum() / (observed_mask.nansum() + 1e-7)
-            
+            masked_loss = mask * recon_loss
+            loss = masked_loss.nansum() / (mask.nansum() + 1e-7)
+
             # Calculate MAE for logging
             mae = mae_loss_fn(reconstructed, original)
-            masked_mae = (observed_mask * mae).nansum() / (observed_mask.nansum() + 1e-7)
+            masked_mae = (mask * mae).nansum() / (mask.nansum() + 1e-7)
             
             if is_training:
                 fabric.backward(loss)
@@ -238,8 +231,7 @@ def run(config: DictConfig):
             start_epoch = checkpoint['epoch'] + 1
             log.info(f"Resuming from epoch {start_epoch}")
 
-        # Determine dataset type from config
-        dataset_type = "linear"
+        dataset_type = config.train_dataloader.dataset.get("_target_", "linear").rsplit(".", 1)[-1]
         misc = {"dataset_type": dataset_type}
         
         # Collect all training initial conditions for LossVsICDistanceMetric
@@ -275,33 +267,18 @@ def run(config: DictConfig):
                 fabric, config, epoch, mode="train"
             )
             
-            # Log training epoch metrics
-            fabric.log_dict({
-                "train/epoch_loss": train_loss,
-                "train/epoch_mae": train_mae,
-                "epoch": epoch
-            })
-            
             # Testing phase
             test_loss, test_mae, accumulated_data = run_training_epoch(
                 model, test_dataloader, loss_fn, mae_loss_fn, optimizer, mask_generator,
                 fabric, config, epoch, mode="test"
             )
-            
-            # Log test epoch metrics
+
             fabric.log_dict({
-                "test/epoch_loss": test_loss,
-                "test/epoch_mae": test_mae,
-                "epoch": epoch
-            })
-            
-            # WandB logging
-            wandb.log({
-                "train/epoch_loss": train_loss,
-                "train/epoch_mae": train_mae,
-                "test/epoch_loss": test_loss,
-                "test/epoch_mae": test_mae,
-                "epoch": epoch
+                "train/loss": train_loss,
+                "train/mae": train_mae,
+                "test/loss": test_loss,
+                "test/mae": test_mae,
+                "epoch": epoch,
             })
             
             # Checkpointing

@@ -333,38 +333,4 @@ class LossAcceptanceCurveMetric(BaseMetric):
         self.val_outputs = []
         
     def precondition(self, conditions: dict):
-        """Set preconditions for metric computation"""
-        if 'loss_type' in conditions:
-            # Currently only MSE is supported, but we can add this for future compatibility
-            pass
-            
-    # Required methods from BaseMetric (matching the original structure)
-    def register_batch_input(self, batch_input: torch.Tensor):
-        """Register input time series batch"""
-        self.batch_input = batch_input
-        
-    def register_batch_output(self, batch_output: torch.Tensor):
-        """Register output/reconstructed time series batch"""
-        self.batch_output = batch_output
-        
-    def register_batch_misc(self, batch_misc: dict):
-        """Register additional batch information"""
-        self.batch_misc = batch_misc
-        
-    def step(
-        self,
-        batch_input: torch.Tensor = None,
-        batch_output: torch.Tensor = None,
-        batch_misc: dict = None,
-    ):
-        """Process a batch of data"""
-        self.forward(
-            batch_input if batch_input is not None else self.batch_input,
-            batch_output if batch_output is not None else self.batch_output,
-            batch_misc if batch_misc is not None else self.batch_misc,
-        )
-
-        # Clear batch data after processing (matching original pattern)
-        self.batch_input = None
-        self.batch_output = None
-        self.batch_misc = None
+        pass
